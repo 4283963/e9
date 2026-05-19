@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>半导体晶圆光刻缺陷分析 - 3D点云可视化</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0a0a0f;
+      color: #e0e0e0;
+      overflow: hidden;
+    }
+
+    #app {
+      display: flex;
+      height: 100vh;
+    }
+
+    #canvas-container {
+      flex: 1;
+      position: relative;
+    }
+
+    #canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .overlay-info {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.6;
+      backdrop-filter: blur(10px);
+    }
+
+    .overlay-info h3 {
+      margin-bottom: 8px;
+      color: #60a5fa;
+      font-size: 14px;
+    }
+
+    .controls-hint {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.8;
+      backdrop-filter: blur(10px);
+    }
+
+    .controls-hint kbd {
+      background: #374151;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+    }
+
+    #panel {
+      width: 320px;
+      background: #111118;
+      border-left: 1px solid #1f2937;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    #panel h2 {
+      font-size: 16px;
+      margin-bottom: 16px;
+      color: #60a5fa;
+    }
+
+    .section {
+      margin-bottom: 24px;
+    }
+
+    .section h3 {
+      font-size: 13px;
+      color: #9ca3af;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .control-group {
+      margin-bottom: 16px;
+    }
+
+    .control-group label {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 6px;
+      color: #d1d5db;
+    }
+
+    .control-group input[type="range"] {
+      width: 100%;
+      background: #374151;
+      height: 4px;
+      border-radius: 2px;
+      appearance: none;
+    }
+
+    .control-group input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      background: #60a5fa;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .control-group select {
+      width: 100%;
+      padding: 8px 12px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 6px;
+      color: #e0e0e0;
+      font-size: 12px;
+    }
+
+    .checkbox-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .checkbox-item input {
+      cursor: pointer;
+    }
+
+    .color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 10px 16px;
+      background: #3b82f6;
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-bottom: 8px;
+    }
+
+    .btn:hover {
+      background: #2563eb;
+    }
+
+    .btn.secondary {
+      background: #374151;
+    }
+
+    .btn.secondary:hover {
+      background: #4b5563;
+    }
+
+    .value-display {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-top: 4px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .stat-item {
+      background: #1f2937;
+      padding: 10px;
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: bold;
+      color: #60a5fa;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: #9ca3af;
+      margin-top: 2px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .toggle {
+      position: relative;
+      width: 40px;
+      height: 20px;
+      background: #374151;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .toggle.active {
+      background: #3b82f6;
+    }
+
+    .toggle::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+
+    .toggle.active::after {
+      transform: translateX(20px);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="canvas-container">
+      <canvas id="canvas"></canvas>
+      <div class="overlay-info">
+        <h3>晶圆缺陷分析系统</h3>
+        <div id="info-points">点数: --</div>
+        <div id="info-defects">缺陷: --</div>
+        <div id="info-visible">可见: --</div>
+        <div id="info-fps">FPS: --</div>
+      </div>
+      <div class="controls-hint">
+        <div><kbd>拖拽</kbd> 旋转视角</div>
+        <div><kbd>滚轮</kbd> 缩放</div>
+      </div>
+    </div>
+    <div id="panel">
+      <h2>控制面板</h2>
+
+      <div class="section">
+        <h3>数据加载</h3>
+        <button class="btn" onclick="loadServerData()">从服务器加载</button>
+        <button class="btn secondary" onclick="loadDemoData()">加载演示数据</button>
+      </div>
+
+      <div class="section">
+        <h3>显示设置</h3>
+        <div class="control-group">
+          <label>点大小</label>
+          <input type="range" id="pointSize" min="0.5" max="8" step="0.1" value="2" oninput="updatePointSize(this.value)" />
+          <div class="value-display" id="pointSizeValue">2.0</div>
+        </div>
+        <div class="control-group">
+          <label>混合模式</label>
+          <select id="blendMode" onchange="updateBlendMode(this.value)">
+            <option value="alpha">Alpha 混合</option>
+            <option value="additive">加法混合</option>
+            <option value="opaque">不透明</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <label style="font-size: 12px;">按反射率着色</label>
+          <div class="toggle" id="colorToggle" onclick="toggleColorMode()"></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>反射率过滤</h3>
+        <div class="control-group">
+          <label>最小反射率</label>
+          <input type="range" id="minReflectivity" min="0" max="1" step="0.01" value="0" oninput="updateReflectivity()" />
+          <div class="value-display" id="minReflectivityValue">0.00</div>
+        </div>
+        <div class="control-group">
+          <label>最大反射率</label>
+          <input type="range" id="maxReflectivity" min="0" max="1" step="0.01" value="1" oninput="updateReflectivity()" />
+          <div class="value-display" id="maxReflectivityValue">1.00</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>截面切片分析</h3>
+        <div class="control-group" style="margin-bottom: 12px;">
+          <label class="toggle-row">
+            <span style="font-size: 12px;">启用裁剪平面</span>
+            <div class="toggle" id="clippingToggle" onclick="toggleClipping()"></div>
+          </label>
+        </div>
+        <div id="clippingControls" style="display: none;">
+          <div class="control-group">
+            <label>X 轴角度</label>
+            <input type="range" id="clipNormalX" min="-1" max="1" step="0.01" value="0" oninput="updateClippingPlane()" />
+            <div class="value-display" id="clipNormalXValue">0.00</div>
+          </div>
+          <div class="control-group">
+            <label>Y 轴角度</label>
+            <input type="range" id="clipNormalY" min="-1" max="1" step="0.01" value="0" oninput="updateClippingPlane()" />
+            <div class="value-display" id="clipNormalYValue">0.00</div>
+          </div>
+          <div class="control-group">
+            <label>Z 轴角度</label>
+            <input type="range" id="clipNormalZ" min="-1" max="1" step="0.01" value="1" oninput="updateClippingPlane()" />
+            <div class="value-display" id="clipNormalZValue">1.00</div>
+          </div>
+          <div class="control-group">
+            <label>截面位置</label>
+            <input type="range" id="clipDistance" min="-200" max="200" step="1" value="0" oninput="updateClippingPlane()" />
+            <div class="value-display" id="clipDistanceValue">0</div>
+          </div>
+          <div class="control-group" style="margin-bottom: 12px;">
+            <label class="toggle-row">
+              <span style="font-size: 12px;">显示缺陷密度热力图</span>
+              <div class="toggle active" id="heatmapToggle" onclick="toggleHeatmap()"></div>
+            </label>
+          </div>
+          <div class="control-group">
+            <label>热力图阈值</label>
+            <input type="range" id="isolineLevel" min="0" max="1" step="0.01" value="0.5" oninput="updateIsolineLevel()" />
+            <div class="value-display" id="isolineLevelValue">0.50</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>缺陷类型过滤</h3>
+        <div class="checkbox-group" id="defectTypes">
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>统计信息</h3>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value" id="stat-points">--</div>
+            <div class="stat-label">总点数</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="stat-defects">--</div>
+            <div class="stat-label">总缺陷</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>导出报告</h3>
+        <button class="btn" onclick="exportReport('json')">导出 JSON</button>
+        <button class="btn secondary" onclick="exportReport('csv')">导出 CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+  <script>
+    const DEFECT_TYPES = [
+      { id: 0, name: '正常', color: [0.5, 0.5, 0.5] },
+      { id: 1, name: '颗粒污染', color: [1.0, 0.2, 0.2] },
+      { id: 2, name: '划痕', color: [1.0, 0.6, 0.0] },
+      { id: 3, name: '残留物', color: [0.8, 0.0, 0.8] },
+      { id: 4, name: '桥接', color: [0.0, 0.8, 1.0] },
+      { id: 5, name: '开路', color: [1.0, 1.0, 0.0] },
+      { id: 6, name: '短路', color: [1.0, 0.0, 0.6] },
+      { id: 7, name: '图形缺失', color: [0.0, 1.0, 0.5] },
+      { id: 8, name: '铜残留', color: [0.8, 0.4, 0.0] },
+    ];
+
+    function initDefectTypes() {
+      const container = document.getElementById('defectTypes');
+      DEFECT_TYPES.forEach(type => {
+        const item = document.createElement('label');
+        item.className = 'checkbox-item';
+        const rgb = type.color.map(c => Math.round(c * 255)).join(',');
+        item.innerHTML = `
+          <input type="checkbox" id="defect-${type.id}" checked onchange="updateDefectFilter()" />
+          <span class="color-dot" style="background: rgb(${rgb})"></span>
+          <span>${type.name}</span>
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    function updatePointSize(value) {
+      document.getElementById('pointSizeValue').textContent = parseFloat(value).toFixed(1);
+      window.viewer.setSettings({ pointSize: parseFloat(value) });
+    }
+
+    function updateBlendMode(value) {
+      window.viewer.setSettings({ blendMode: value });
+    }
+
+    function updateReflectivity() {
+      const min = parseFloat(document.getElementById('minReflectivity').value);
+      const max = parseFloat(document.getElementById('maxReflectivity').value);
+      document.getElementById('minReflectivityValue').textContent = min.toFixed(2);
+      document.getElementById('maxReflectivityValue').textContent = max.toFixed(2);
+      window.viewer.setSettings({ minReflectivity: min, maxReflectivity: max });
+    }
+
+    function updateDefectFilter() {
+      const visible = new Set();
+      DEFECT_TYPES.forEach(type => {
+        const checkbox = document.getElementById(`defect-${type.id}`);
+        if (checkbox.checked) {
+          visible.add(type.id);
+        }
+      });
+      window.viewer.setSettings({ visibleDefectTypes: visible });
+    }
+
+    function toggleColorMode() {
+      const toggle = document.getElementById('colorToggle');
+      const isActive = toggle.classList.toggle('active');
+      window.viewer.setSettings({ colorByReflectivity: isActive });
+    }
+
+    function toggleClipping() {
+      const toggle = document.getElementById('clippingToggle');
+      const controls = document.getElementById('clippingControls');
+      const isActive = toggle.classList.toggle('active');
+      controls.style.display = isActive ? 'block' : 'none';
+      window.viewer.setSettings({ clippingPlane: { enabled: isActive } });
+    }
+
+    function toggleHeatmap() {
+      const toggle = document.getElementById('heatmapToggle');
+      const isActive = toggle.classList.toggle('active');
+      window.viewer.setSettings({ clippingPlane: { showIsolines: isActive } });
+    }
+
+    function updateClippingPlane() {
+      const nx = parseFloat(document.getElementById('clipNormalX').value);
+      const ny = parseFloat(document.getElementById('clipNormalY').value);
+      const nz = parseFloat(document.getElementById('clipNormalZ').value);
+      const distance = parseFloat(document.getElementById('clipDistance').value);
+
+      document.getElementById('clipNormalXValue').textContent = nx.toFixed(2);
+      document.getElementById('clipNormalYValue').textContent = ny.toFixed(2);
+      document.getElementById('clipNormalZValue').textContent = nz.toFixed(2);
+      document.getElementById('clipDistanceValue').textContent = distance.toFixed(0);
+
+      window.viewer.setSettings({
+        clippingPlane: {
+          normalX: nx,
+          normalY: ny,
+          normalZ: nz,
+          distance: distance,
+        }
+      });
+    }
+
+    function updateIsolineLevel() {
+      const value = parseFloat(document.getElementById('isolineLevel').value);
+      document.getElementById('isolineLevelValue').textContent = value.toFixed(2);
+      window.viewer.setSettings({ clippingPlane: { isolineLevel: value } });
+    }
+
+    async function loadServerData() {
+      try {
+        await window.viewer.loadFromServer();
+        updateStats();
+      } catch (e) {
+        alert('加载服务器数据失败: ' + e.message);
+      }
+    }
+
+    function loadDemoData() {
+      window.viewer.loadDemoData(2000000);
+      updateStats();
+    }
+
+    function updateStats() {
+      const stats = window.viewer.getStats();
+      const settings = window.viewer.getSettings();
+      
+      if (stats) {
+        document.getElementById('stat-points').textContent = stats.totalPoints.toLocaleString();
+        document.getElementById('stat-defects').textContent = stats.totalDefects.toLocaleString();
+        document.getElementById('info-points').textContent = `点数: ${stats.totalPoints.toLocaleString()}`;
+        document.getElementById('info-defects').textContent = `缺陷: ${stats.totalDefects.toLocaleString()}`;
+      } else {
+        document.getElementById('stat-points').textContent = '演示';
+        document.getElementById('stat-defects').textContent = '演示';
+        document.getElementById('info-points').textContent = '点数: 演示数据';
+        document.getElementById('info-defects').textContent = '缺陷: 演示数据';
+      }
+    }
+
+    function exportReport(format) {
+      try {
+        const content = window.viewer.exportReport(format);
+        const blob = new Blob([content], { type: format === 'json' ? 'application/json' : 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `defect-report-${Date.now()}.${format}`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    initDefectTypes();
+
+    let frameCount = 0;
+    let lastTime = performance.now();
+    function updateFPS() {
+      frameCount++;
+      const now = performance.now();
+      if (now - lastTime >= 1000) {
+        document.getElementById('info-fps').textContent = `FPS: ${frameCount}`;
+        frameCount = 0;
+        lastTime = now;
+        
+        window.viewer.getVisibleCount().then(count => {
+          document.getElementById('info-visible').textContent = `可见节点: ${count}`;
+        });
+      }
+      requestAnimationFrame(updateFPS);
+    }
+    requestAnimationFrame(updateFPS);
+  </script>
+</body>
+</html>
